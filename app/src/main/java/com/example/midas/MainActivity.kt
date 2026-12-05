@@ -27,6 +27,7 @@ import com.example.midas.ui.TransactionAdapter
 import java.util.Locale
 import com.google.android.material.tabs.TabLayout;
 import com.example.midas.data.model.Category;
+import android.widget.ProgressBar;
 
 
 class MainActivity : AppCompatActivity() {
@@ -94,6 +95,7 @@ class MainActivity : AppCompatActivity() {
             binding.tvBalanceAmount.text = String.format(Locale.getDefault(), "%.2f EUR.", balance)
         }
         viewModel.allGoals.observe(this) { goals -> renderGoals(goals); }
+        viewModel.allCategories.observe(this){categories -> adapter.submitCategories(categories);}
     }
 
     private fun setupButtons() {
@@ -165,6 +167,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showEditTransactionDialog(transaction: Transaction) {
+        val isIncome = transaction.type == TransactionType.INCOME;
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL;
             setPadding(48, 24, 48, 8);
@@ -180,15 +183,39 @@ class MainActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_TEXT;
             setText(transaction.description);
         }
+        val spinnerCategory = Spinner(this)
+        val spinnerAdapter = ArrayAdapter<String>(
+            this,
+            android.R.layout.simple_spinner_item,
+            mutableListOf()
+        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+        spinnerCategory.adapter = spinnerAdapter
+
+        var categoriesList: List<Category> = emptyList();
+        viewModel.getCategoriesByType(isIncome).asLiveData()
+            .observe(this) { categories ->
+                categoriesList = categories
+                spinnerAdapter.clear()
+                spinnerAdapter.addAll(categories.map { it.name })
+                spinnerAdapter.notifyDataSetChanged();
+                val currentIndex = categories.indexOfFirst { it.id == transaction.categoryId };
+                if (currentIndex >= 0) {
+                    spinnerCategory.setSelection(currentIndex);
+                }
+            }
+
         container.addView(etAmount);
         container.addView(etDescription);
+        container.addView(spinnerCategory);
 
         AlertDialog.Builder(this).setTitle("Редакция на транзакция")
             .setView(container).setPositiveButton("Обнови") { _, _ ->
                 val newAmount = etAmount.text.toString().toDoubleOrNull();
                 val newDescription = etDescription.text.toString().trim();
+                val selectedCategoryId =
+                    categoriesList.getOrNull(spinnerCategory.selectedItemPosition)?.id?: transaction.categoryId;
                 if (newAmount != null && newAmount > 0.0) {
-                    val updated = transaction.copy(amount = newAmount, description = newDescription)
+                    val updated = transaction.copy(amount = newAmount, description = newDescription, categoryId = selectedCategoryId, updatedAt = System.currentTimeMillis())
                     viewModel.updateTransaction(updated);
                 }
             }
@@ -221,24 +248,53 @@ class MainActivity : AppCompatActivity() {
         goals.forEach { goal ->
             val currentFormatted = String.format(Locale.getDefault(), "%.2f", goal.currentAmount)
             val targetFormatted = String.format(Locale.getDefault(), "%.2f EUR.", goal.targetAmount)
+            val percent = if(goal.targetAmount > 0.0){
+                ((goal.currentAmount / goal.targetAmount)*100).toInt().coerceIn(0,100);
+            }else{
+                0;
+            }
             val status = if (goal.isCompleted) " [Изпълнена]" else ""
 
-            val goalButton = Button(this).apply {
-                text = "${goal.title}: $currentFormatted / $targetFormatted$status"
-                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-                isAllCaps = false
-                setPadding(32, 28, 32, 28)
+            val itemContainer = LinearLayout(this).apply{
+                orientation = LinearLayout.VERTICAL;
+                setPadding(24,20,24,20);
+                isClickable = true;
+                isFocusable = true;
                 val params = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    bottomMargin = 16
-                }
-                layoutParams = params
+                ).apply { bottomMargin = 16; }
+                layoutParams = params;
                 setOnClickListener { showContributeGoalDialog(goal) }
+                setOnLongClickListener { showGoalOptionsDialog(goal)
+                true}
             }
-            binding.goalsListContainer.addView(goalButton)
+            val tvGoalInfo = TextView(this).apply {
+                text = "${goal.title}: $currentFormatted / $targetFormatted ($percent%)status"
+                textSize = 15f;
+            }
+            val progressBar = ProgressBar(
+                this,
+                null,
+                android.R.attr.progressBarStyleHorizontal
+            ).apply {
+                max = 100;
+                progress = percent
+                val pbParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = 8;
+                }
+                layoutParams = pbParams;
+            }
+
+            itemContainer.addView(tvGoalInfo);
+            itemContainer.addView(progressBar);
+            binding.goalsListContainer.addView(itemContainer);
         }
+
+
 
     }
 
@@ -308,5 +364,26 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Отказ", null)
             .show()
+    }
+    private fun showDeleteGoalConfirmationDialog(goal: Goal) {
+        AlertDialog.Builder(this)
+            .setTitle("Изтриване на цел")
+            .setMessage("Сигурни ли сте, че искате да изтриете „${goal.title}“?")
+            .setPositiveButton("Изтрий") { _, _ -> viewModel.deleteGoal(goal) }
+            .setNegativeButton("Отказ", null)
+            .show();
+    }
+    private fun showGoalOptionsDialog(goal: Goal) {
+        val options = arrayOf("Нулирай натрупаната сума", "Изтрий целта");
+        AlertDialog.Builder(this)
+            .setTitle(goal.title)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> viewModel.updateGoal(goal.copy(currentAmount = 0.0, isCompleted = false))
+                    1 -> showDeleteGoalConfirmationDialog(goal);
+                }
+            }
+            .setNegativeButton("Отказ", null)
+            .show();
     }
 }

@@ -39,4 +39,8 @@ class MidasRepository(private val midasDao: MidasDao) {
         midasDao.updateGoal(goal);
     }
 
+    suspend fun deleteGoal(goal: Goal){
+        midasDao.deleteGoal(goal);
+    }
+
 }

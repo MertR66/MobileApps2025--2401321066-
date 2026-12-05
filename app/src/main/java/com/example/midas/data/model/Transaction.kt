@@ -12,5 +12,7 @@ data class Transaction(
     val categoryId: Int,
     var description: String,
     var dateTimestamp: Long,
-    var receiptImagePath: String? = null
+    var receiptImagePath: String? = null,
+    val updatedAt: Long? = null
+
 )

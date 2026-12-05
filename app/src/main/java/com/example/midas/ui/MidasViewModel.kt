@@ -19,11 +19,14 @@ class MidasViewModel(application: Application): AndroidViewModel(application) {
     val allTransaction: LiveData<List<Transaction>>;
     val allGoals: LiveData<List<Goal>>
 
+    val allCategories: LiveData<List<Category>>
+
     init{
         val midasDao = MidasDatabase.getDatabase(application).midasDao();
         repository = MidasRepository(midasDao);
         allTransaction = repository.allTransactions.asLiveData();
         allGoals = repository.allGoals.asLiveData();
+        allCategories = repository.allCategories.asLiveData();
     }
     fun insertTransaction(transaction: Transaction) = viewModelScope.launch(Dispatchers.IO) {
         repository.insertTransaction(transaction);
@@ -46,6 +49,8 @@ class MidasViewModel(application: Application): AndroidViewModel(application) {
     fun getCategoriesByType(isIncome: Boolean):Flow<List<Category>> {
         return repository.getCategoriesByType(isIncome);
     }
+
+    fun deleteGoal(goal: Goal) = viewModelScope.launch(Dispatchers.IO) { repository.deleteGoal(goal); }
 }
 
 

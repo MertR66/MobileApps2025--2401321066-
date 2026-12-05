@@ -34,4 +34,7 @@ interface MidasDao {
     suspend fun updateGoal(goal: Goal)
     @Query("SELECT * FROM goals")
     fun getAllGoals(): Flow<List<Goal>>
+
+    @Delete
+    suspend fun deleteGoal(goal: Goal)
 }
