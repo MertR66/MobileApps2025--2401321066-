@@ -42,9 +42,12 @@ abstract class MidasDatabase : RoomDatabase(){
                 dao.insertCategory(Category(name = "Транспорт", isIncome = false, colorHex = "#2196F3"))
                 dao.insertCategory(Category(name = "Сметки", isIncome = false, colorHex = "#F44336"))
                 dao.insertCategory(Category(name = "Забавление", isIncome = false, colorHex = "#9C27B0"))
+                dao.insertCategory(Category(name = "Спестявания", isIncome = false, colorHex = "#1E88E5"))
 
                 dao.insertCategory(Category(name = "Заплата", isIncome = true, colorHex = "#4CAF50"))
                 dao.insertCategory(Category(name = "Подарък", isIncome = true, colorHex = "#8BC34A"))
+
+                dao.insertCategory(Category(name = "Спестявания", isIncome = true, colorHex = "#1E88E5"))
 
             }
         }

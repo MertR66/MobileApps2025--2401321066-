@@ -99,7 +99,6 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/tabLayout">
 
-        <!-- Таб 1: Транзакции -->
         <LinearLayout
             android:id="@+id/tabTransactionsContainer"
             android:layout_width="match_parent"
@@ -116,6 +115,41 @@
                 android:text="Последни транзакции"
                 android:textAppearance="?attr/textAppearanceTitleMedium" />
 
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="16dp"
+                android:orientation="horizontal"
+                android:weightSum="3">
+
+                <Button
+                    android:id="@+id/btnFilterAll"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:text="Всички" />
+
+                <Button
+                    android:id="@+id/btnFilterIncome"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:text="Приходи" />
+
+                <Button
+                    android:id="@+id/btnFilterExpense"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:text="Разходи" />
+            </LinearLayout>
+
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvTransactions"
                 android:layout_width="match_parent"
@@ -125,7 +159,6 @@
                 tools:listitem="@layout/item_transaction" />
         </LinearLayout>
 
-        <!-- Таб 2: Цели -->
         <LinearLayout
             android:id="@+id/tabGoalsContainer"
             android:layout_width="match_parent"

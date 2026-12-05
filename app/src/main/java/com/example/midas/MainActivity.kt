@@ -36,6 +36,11 @@ class MainActivity : AppCompatActivity() {
     private val viewModel: MidasViewModel by viewModels();
     private lateinit var adapter: TransactionAdapter;
 
+    private enum class TransactionFilter {ALL,INCOME,EXPENSE};
+
+    private var currentFilter = TransactionFilter.ALL;
+    private var latestTransactions: List<Transaction> = emptyList();
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -85,10 +90,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupObservers() {
         viewModel.allTransaction.observe(this) { transactions ->
-            adapter.submitList(transactions)
+            latestTransactions = transactions
+            applyTransactionFilter()
+
             val balance = transactions.sumOf { tx ->
                 when (tx.type) {
-                    TransactionType.INCOME -> tx.amount;
+                    TransactionType.INCOME -> tx.amount
                     TransactionType.EXPENSE -> -tx.amount
                 }
             }
@@ -105,6 +112,18 @@ class MainActivity : AppCompatActivity() {
         binding.btnAddExpense.setOnClickListener { showAddTransactionDialog(TransactionType.EXPENSE) }
 
         binding.btnAddGoal.setOnClickListener { showAddGoalDialog() }
+        binding.btnFilterAll.setOnClickListener {
+            currentFilter = TransactionFilter.ALL;
+            applyTransactionFilter();
+        }
+        binding.btnFilterIncome.setOnClickListener {
+            currentFilter = TransactionFilter.INCOME;
+            applyTransactionFilter();
+        }
+        binding.btnFilterExpense.setOnClickListener {
+            currentFilter = TransactionFilter.EXPENSE;
+            applyTransactionFilter();
+        }
     }
 
 
@@ -164,6 +183,16 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("Отказ", null)
             .show();
 
+    }
+
+    private fun applyTransactionFilter(){
+        val filtered = when (currentFilter){
+            TransactionFilter.ALL -> latestTransactions;
+            TransactionFilter.INCOME ->latestTransactions.filter { it.type == TransactionType.INCOME };
+            TransactionFilter.EXPENSE -> latestTransactions.filter{it.type == TransactionType.EXPENSE };
+
+        }
+        adapter.submitList(filtered);
     }
 
     private fun showEditTransactionDialog(transaction: Transaction) {
