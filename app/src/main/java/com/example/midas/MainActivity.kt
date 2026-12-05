@@ -43,7 +43,8 @@ class MainActivity : AppCompatActivity() {
         setupButtons();
     }
     private fun setupRecycleView(){
-        adapter = TransactionAdapter();
+        adapter = TransactionAdapter({transaction ->  showEditTransactionDialog(transaction)}
+        , onItemLongClick = {transaction -> showDeleteConfirmationDialog(transaction)});
         binding.rvTransactions.layoutManager = LinearLayoutManager(this);
         binding.rvTransactions.adapter = adapter
     }
@@ -103,5 +104,46 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Отказ", null)
             .show()
+    }
+    private fun showEditTransactionDialog(transaction: Transaction){
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL;
+            setPadding(48,24,48,8);
+        }
+        val etAmount = EditText(this).apply{
+            hint = "Сума";
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL;
+            setText(transaction.amount.toString());
+
+        }
+        val etDescription = EditText(this).apply {
+            hint = "Описание";
+            inputType = InputType.TYPE_CLASS_TEXT;
+            setText(transaction.description);
+        }
+        container.addView(etAmount);
+        container.addView(etDescription);
+
+        AlertDialog.Builder(this).setTitle("Редакция на транзакция")
+            .setView(container).setPositiveButton("Обнови") {_, _ ->
+                val newAmount = etAmount.text.toString().toDoubleOrNull();
+                val newDescription = etDescription.text.toString().trim();
+                if(newAmount != null && newAmount > 0.0){
+                    val updated = transaction.copy(amount = newAmount, description = newDescription)
+                    viewModel.updateTransaction(updated);
+                }
+            }
+            .setNegativeButton("Отказ",null).show();
+
+    }
+
+    private fun showDeleteConfirmationDialog(transaction: Transaction){
+        AlertDialog.Builder(this).setTitle("Изтриване")
+            .setMessage("Сигурни ли сте, че искате да изтриете тази транзакция?")
+            .setPositiveButton("Изтрий") {_, _ -> viewModel.deleteTransaction(transaction)
+            }
+            .setNegativeButton("Отказ,",null)
+            .show();
+
     }
 }

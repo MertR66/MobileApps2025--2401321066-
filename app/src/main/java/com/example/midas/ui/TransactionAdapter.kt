@@ -17,9 +17,10 @@ import java.util.Locale
 
 
 
-class TransactionAdapter : ListAdapter<Transaction, TransactionAdapter.TransactionViewHolder>(DiffCallback) {
+class TransactionAdapter(private val onItemClick: (Transaction) -> Unit,
+    private val onItemLongClick: (Transaction) -> Unit) : ListAdapter<Transaction, TransactionAdapter.TransactionViewHolder>(DiffCallback) {
 
-    class TransactionViewHolder(private  val binding: ItemTransactionBinding): RecyclerView.ViewHolder(binding.root){
+    inner class TransactionViewHolder(private  val binding: ItemTransactionBinding): RecyclerView.ViewHolder(binding.root){
         private val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault());
         fun bind(item: Transaction){
             binding.tvDescription.text = item.description.ifBlank { "Без описание" };
@@ -35,6 +36,9 @@ class TransactionAdapter : ListAdapter<Transaction, TransactionAdapter.Transacti
                 binding.tvAmount.text = "-$formattedAmount";
                 binding.tvAmount.setTextColor(Color.parseColor("#C62828"))
             }
+
+            binding.root.setOnClickListener { onItemClick(item) };
+            binding.root.setOnLongClickListener { onItemLongClick(item);true };
         }
 
 

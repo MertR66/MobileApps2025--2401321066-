@@ -19,6 +19,9 @@ class MidasRepository(private val midasDao: MidasDao) {
     suspend fun deleteTransaction(transaction: Transaction){
         midasDao.deleteTransaction(transaction)
     }
+    suspend fun updateTransaction(transaction: Transaction){
+        midasDao.updateTransaction(transaction);
+    }
 
     suspend fun insertCategory(category: Category){
         midasDao.insertCategory(category);

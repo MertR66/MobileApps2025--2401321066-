@@ -31,6 +31,9 @@ class MidasViewModel(application: Application): AndroidViewModel(application) {
     fun deleteTransaction(transaction: Transaction) =viewModelScope.launch(Dispatchers.IO) {
         repository.deleteTransaction(transaction);
     }
+    fun updateTransaction(transaction: Transaction) = viewModelScope.launch {
+        repository.updateTransaction(transaction);
+    }
     fun insertCategory(category: Category) = viewModelScope.launch(Dispatchers.IO) {
         repository.insertCategory(category);
     }
