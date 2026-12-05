@@ -9,5 +9,6 @@ data class Goal(
     val title: String,
     val targetAmount: Double,
     val currentAmount: Double = 0.0,
-    val isCompleted: Boolean = false
+    val isCompleted: Boolean = false,
+    val isAccumulative: Boolean = false
 )

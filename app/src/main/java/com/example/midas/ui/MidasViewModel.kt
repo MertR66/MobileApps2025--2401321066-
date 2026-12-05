@@ -51,6 +51,60 @@ class MidasViewModel(application: Application): AndroidViewModel(application) {
     }
 
     fun deleteGoal(goal: Goal) = viewModelScope.launch(Dispatchers.IO) { repository.deleteGoal(goal); }
+
+    fun depositToGoal(goal: Goal, amount: Double, categoryId: Int = 1) =
+        viewModelScope.launch(Dispatchers.IO) {
+            val newAmount = goal.currentAmount + amount  ;
+
+            val completed = !goal.isAccumulative && goal.targetAmount > 0.0 && newAmount >= goal.targetAmount;
+            repository.updateGoal(
+
+
+                goal.copy(
+                    currentAmount = newAmount,
+                    isCompleted = completed
+                )
+            )
+            repository.insertTransaction(
+                Transaction(
+                    amount = amount,
+                    type = com.example.midas.data.model.TransactionType.EXPENSE,
+                    categoryId = categoryId,
+                    description = "Заделяне за: ${goal.title}",
+                    dateTimestamp = System.currentTimeMillis()
+                )
+            )
+        }
+    fun withdrawFromGoal(goal: Goal, amount: Double, categoryId: Int = 1) =
+        viewModelScope.launch(Dispatchers.IO) {
+            val safeAmount = amount.coerceAtMost(goal.currentAmount);
+            if (safeAmount <= 0.0) return@launch
+
+            val newAmount = goal.currentAmount - safeAmount;
+            val completed = !goal.isAccumulative && goal.targetAmount > 0.0 && newAmount >= goal.targetAmount
+            repository.updateGoal(
+                goal.copy(
+
+                    currentAmount = newAmount,
+                    isCompleted = completed
+                )
+            )
+
+
+            repository.insertTransaction(
+                Transaction(
+                    amount = safeAmount,
+                    type = com.example.midas.data.model.TransactionType.INCOME,
+                    categoryId = categoryId,
+                    description = "Теглене от: ${goal.title}",
+                    dateTimestamp = System.currentTimeMillis()
+
+                )
+            )
+
+
+
+        }
 }
 
 

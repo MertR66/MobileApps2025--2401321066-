@@ -238,65 +238,96 @@ class MainActivity : AppCompatActivity() {
         binding.goalsListContainer.removeAllViews();
         if (goals.isEmpty()) {
             val tvEmpty = TextView(this).apply {
-                text = "Няма добавени спестовни цели.";
-                setPadding(0, 12, 0, 12)
+                text = "Няма добавени спестовни цели или фондове.";
+                setPadding(0, 12, 0, 12);
             }
             binding.goalsListContainer.addView(tvEmpty);
             return;
         }
 
         goals.forEach { goal ->
-            val currentFormatted = String.format(Locale.getDefault(), "%.2f", goal.currentAmount)
-            val targetFormatted = String.format(Locale.getDefault(), "%.2f EUR.", goal.targetAmount)
-            val percent = if(goal.targetAmount > 0.0){
-                ((goal.currentAmount / goal.targetAmount)*100).toInt().coerceIn(0,100);
-            }else{
-                0;
-            }
-            val status = if (goal.isCompleted) " [Изпълнена]" else ""
+            val currentFormatted = String.format(Locale.getDefault(), "%.2f", goal.currentAmount);
 
-            val itemContainer = LinearLayout(this).apply{
-                orientation = LinearLayout.VERTICAL;
-                setPadding(24,20,24,20);
-                isClickable = true;
-                isFocusable = true;
+
+            val targetFormatted = String.format(Locale.getDefault(), "%.2f EUR.", goal.targetAmount);
+            val hasTarget = goal.targetAmount > 0.0;
+            val percent = if (hasTarget) {
+
+                ((goal.currentAmount / goal.targetAmount) * 100.0).toInt().coerceIn(0, 100)
+            }
+            else
+            {
+                0
+            }
+
+            val badge = when {
+                goal.isAccumulative -> " [Фонд]"
+                goal.isCompleted -> " [Изпълнена]"
+                else -> ""
+            }
+
+            val infoText = if (hasTarget) {
+                "${goal.title}: $currentFormatted / $targetFormatted ($percent%)$badge"
+            } else {
+                "${goal.title}: $currentFormatted EUR.$badge"
+            }
+
+            val itemContainer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(24, 20, 24, 20)
+                isClickable = true
+                isFocusable = true
                 val params = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = 16; }
-                layoutParams = params;
-                setOnClickListener { showContributeGoalDialog(goal) }
-                setOnLongClickListener { showGoalOptionsDialog(goal)
-                true}
-            }
-            val tvGoalInfo = TextView(this).apply {
-                text = "${goal.title}: $currentFormatted / $targetFormatted ($percent%)status"
-                textSize = 15f;
-            }
-            val progressBar = ProgressBar(
-                this,
-                null,
-                android.R.attr.progressBarStyleHorizontal
-            ).apply {
-                max = 100;
-                progress = percent
-                val pbParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    topMargin = 8;
+                    bottomMargin = 16
                 }
-                layoutParams = pbParams;
-            }
+                layoutParams = params
+                setOnClickListener { showGoalTransferDialog(goal) }
+                setOnLongClickListener {
+                    showGoalOptionsDialog(goal)
+                    true
+                }
+            };
+
+            val tvGoalInfo = TextView(this).apply {
+                text = infoText
+                textSize = 15f
+            };
 
             itemContainer.addView(tvGoalInfo);
-            itemContainer.addView(progressBar);
+
+            if (hasTarget) {
+                val progressBar = ProgressBar(
+                    this,
+                    null,
+                    android.R.attr.progressBarStyleHorizontal
+                ).apply {
+                    max = 100
+                    progress = percent
+                    val pbParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        topMargin = 8
+                    }
+                    layoutParams = pbParams
+                }
+                itemContainer.addView(progressBar);
+
+
+            }
+
             binding.goalsListContainer.addView(itemContainer);
+
+
         }
-
-
-
     }
+
+
+
+
 
     private fun showAddGoalDialog() {
         val container = LinearLayout(this).apply {
@@ -307,32 +338,48 @@ class MainActivity : AppCompatActivity() {
             hint = "Име на цел (напр. Нов лаптоп)"
             inputType = InputType.TYPE_CLASS_TEXT
         }
+        val cbAccumulative = android.widget.CheckBox(this).apply{
+            text = "Натрупващ фонд(без задължителна крайна цел)"
+        }
         val etTarget = EditText(this).apply {
             hint = "Целева сума (напр. 1200.00)"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         }
-        container.addView(etTitle)
-        container.addView(etTarget)
+        cbAccumulative.setOnCheckedChangeListener { _, isChecked ->
+            etTarget.hint = if (isChecked) {
+                "Ориентировъчна цел (по желание)"
+            } else {
+                "Целева сума (напр. 1200.00)"
+            }
+        }
+        container.addView(etTitle);
+
+        container.addView(cbAccumulative);
+        container.addView(etTarget);
 
         AlertDialog.Builder(this)
-            .setTitle("Нова цел")
+            .setTitle("Нова цел / фонд")
             .setView(container)
             .setPositiveButton("Запази") { _, _ ->
-                val title = etTitle.text.toString().trim()
-                val target = etTarget.text.toString().toDoubleOrNull()
-                if (title.isNotEmpty() && target != null && target > 0.0) {
+                val title = etTitle.text.toString().trim();
+                val isAccumulative = cbAccumulative.isChecked;
+                val target = etTarget.text.toString().toDoubleOrNull() ?: 0.0;
+
+                val isValid = title.isNotEmpty() && (isAccumulative || target > 0.0);
+                if (isValid) {
                     viewModel.insertGoal(
                         Goal(
                             title = title,
                             targetAmount = target,
                             currentAmount = 0.0,
-                            isCompleted = false
+                            isCompleted = false,
+                            isAccumulative = isAccumulative
                         )
                     )
                 }
             }
             .setNegativeButton("Отказ", null)
-            .show()
+            .show();
     }
     private fun showContributeGoalDialog(goal: Goal) {
         val etAdd = EditText(this).apply {
@@ -374,16 +421,94 @@ class MainActivity : AppCompatActivity() {
             .show();
     }
     private fun showGoalOptionsDialog(goal: Goal) {
-        val options = arrayOf("Нулирай натрупаната сума", "Изтрий целта");
+
+        val options = arrayOf(
+            "Промени целевата сума",
+            "Нулирай натрупаната сума",
+            "Изтрий"
+        );
+
+
         AlertDialog.Builder(this)
             .setTitle(goal.title)
             .setItems(options) { _, which ->
                 when (which) {
-                    0 -> viewModel.updateGoal(goal.copy(currentAmount = 0.0, isCompleted = false))
-                    1 -> showDeleteGoalConfirmationDialog(goal);
+                    0 -> showUpdateGoalTargetDialog(goal)
+                    1 -> viewModel.updateGoal(goal.copy(currentAmount = 0.0, isCompleted = false))
+
+                    2 -> showDeleteGoalConfirmationDialog(goal)
                 }
             }
             .setNegativeButton("Отказ", null)
             .show();
+    }
+
+    private fun showUpdateGoalTargetDialog(goal: Goal) {
+        val etNewTarget = EditText(this).apply {
+
+            hint = "Нова целева сума (0 за без цел)";
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL;
+            setText(goal.targetAmount.toString());
+            setPadding(48, 24, 48, 8);
+
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Целева сума за ${goal.title}")
+            .setView(etNewTarget)
+            .setPositiveButton("Запази") { _, _ ->
+                val newTarget = etNewTarget.text.toString().toDoubleOrNull()
+                if (newTarget != null && newTarget >= 0.0) {
+                    val completed = !goal.isAccumulative && newTarget > 0.0 && goal.currentAmount >= newTarget;
+                    viewModel.updateGoal(goal.copy(targetAmount = newTarget, isCompleted = completed));
+                }
+            }
+            .setNegativeButton("Отказ", null)
+            .show();
+    }
+
+
+    private fun showGoalTransferDialog(goal: Goal) {
+        val etAmount = EditText(this).apply {
+            hint = "Сума (напр. 100.00)";
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL;
+            setPadding(48, 24, 48, 8);
+        }
+
+        val currentText = String.format(Locale.getDefault(), "%.2f EUR.", goal.currentAmount);
+
+
+        val message = if (goal.targetAmount > 0.0) {
+            val targetText = String.format(Locale.getDefault(), "%.2f EUR.", goal.targetAmount)
+            "Налични във фонда: $currentText (Цел: $targetText)";
+
+        }
+        else
+        {
+            "Налични във фонда: $currentText";
+        }
+
+        val builder = AlertDialog.Builder(this)
+            .setTitle(goal.title)
+            .setMessage(message)
+            .setView(etAmount)
+            .setPositiveButton("Внеси (от баланс)") { _, _ ->
+                val amount = etAmount.text.toString().toDoubleOrNull()
+                if (amount != null && amount > 0.0) {
+                    viewModel.depositToGoal(goal, amount);
+                }
+            }
+            .setNeutralButton("Отказ", null);
+
+        if (goal.currentAmount > 0.0) {
+            builder.setNegativeButton("Изтегли (към баланс)") { _, _ ->
+                val amount = etAmount.text.toString().toDoubleOrNull()
+                if (amount != null && amount > 0.0) {
+                    viewModel.withdrawFromGoal(goal, amount);
+                }
+            }
+        }
+
+        builder.show();
     }
 }
