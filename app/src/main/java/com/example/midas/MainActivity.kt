@@ -1,20 +1,107 @@
 package com.example.midas
 
+import android.app.Activity
 import android.os.Bundle
+import android.text.InputType
+import android.widget.EditText
+import android.widget.LinearLayout
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.example.midas.data.model.Transaction
+import com.example.midas.data.model.TransactionType
+import com.example.midas.databinding.ActivityMainBinding
+import com.example.midas.ui.MidasViewModel
+import com.example.midas.ui.TransactionAdapter
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityMainBinding;
+    private val viewModel: MidasViewModel by viewModels();
+    private lateinit var adapter: TransactionAdapter;
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContentView(R.layout.activity_main)
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main)) { v, insets ->
+        //-----------------
+        binding = ActivityMainBinding.inflate(layoutInflater);
+        setContentView(binding.root);
+
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.main) { v, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
             insets
         }
+        setupRecycleView();
+        setupObservers();
+        setupButtons();
+    }
+    private fun setupRecycleView(){
+        adapter = TransactionAdapter();
+        binding.rvTransactions.layoutManager = LinearLayoutManager(this);
+        binding.rvTransactions.adapter = adapter
+    }
+
+    private fun setupObservers(){
+        viewModel.allTransaction.observe(this) {transactions -> adapter.submitList(transactions)
+        val balance = transactions.sumOf { tx -> when(tx.type){
+            TransactionType.INCOME -> tx.amount;
+            TransactionType.EXPENSE -> -tx.amount
+            }
+        }
+            binding.tvBalanceAmount.text = String.format(Locale.getDefault(),"%.2f EUR.", balance)
+        }
+    }
+    private fun setupButtons(){
+        binding.btnAddIncome.setOnClickListener { showAddTransactionDialog(TransactionType.INCOME) }
+
+
+        binding.btnAddExpense.setOnClickListener { showAddTransactionDialog(TransactionType.EXPENSE) }
+    }
+
+
+    private fun showAddTransactionDialog(type: TransactionType) {
+        val title = if (type == TransactionType.INCOME) "Нов приход" else "Нов разход";
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8);
+        };
+        val etAmount = EditText(this).apply {
+            hint = "Сума (напр. 25.50)"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        };
+        val etDescription = EditText(this).apply {
+            hint = "Описание (напр. Обяд)"
+            inputType = InputType.TYPE_CLASS_TEXT
+        };
+
+        container.addView(etAmount);
+        container.addView(etDescription);
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(container)
+            .setPositiveButton("Запази") { _, _ ->
+                val amount = etAmount.text.toString().toDoubleOrNull()
+                val description = etDescription.text.toString().trim()
+
+                if (amount != null && amount > 0.0) {
+                    val newTransaction = Transaction(
+                        amount = amount,
+                        type = type,
+                        categoryId = 1,
+                        description = description,
+                        dateTimestamp = System.currentTimeMillis()
+                    )
+                    viewModel.insertTransaction(newTransaction)
+                }
+            }
+            .setNegativeButton("Отказ", null)
+            .show()
     }
 }

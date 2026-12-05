@@ -15,7 +15,7 @@ interface MidasDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(transaction: Transaction)
     @Update
-    suspend fun updateTransaction(transaction: androidx.room.Transaction)
+    suspend fun updateTransaction(transaction: Transaction)
     @Delete
     suspend fun deleteTransaction(transaction: Transaction)
     @Query("SELECT * FROM transactions ORDER BY dateTimestamp DESC")
