@@ -3,14 +3,17 @@ package com.example.midas
 import android.app.Activity
 import android.os.Bundle
 import android.text.InputType
+import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.Spinner
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.asLiveData
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.midas.data.model.Transaction
 import com.example.midas.data.model.TransactionType
@@ -18,6 +21,8 @@ import com.example.midas.databinding.ActivityMainBinding
 import com.example.midas.ui.MidasViewModel
 import com.example.midas.ui.TransactionAdapter
 import java.util.Locale
+import com.example.midas.data.model.Category;
+
 
 class MainActivity : AppCompatActivity() {
 
@@ -68,43 +73,62 @@ class MainActivity : AppCompatActivity() {
 
 
     private fun showAddTransactionDialog(type: TransactionType) {
-        val title = if (type == TransactionType.INCOME) "Нов приход" else "Нов разход";
+        val isIncome = type == TransactionType.INCOME;
+        val title = if(isIncome) "Нов приход" else "Нов разход"
         val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 8);
-        };
-        val etAmount = EditText(this).apply {
-            hint = "Сума (напр. 25.50)"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        };
-        val etDescription = EditText(this).apply {
-            hint = "Описание (напр. Обяд)"
-            inputType = InputType.TYPE_CLASS_TEXT
-        };
+            orientation = LinearLayout.VERTICAL;
+            setPadding(48, 24, 48, 8)
+        }
+        val etAmount = EditText(this).apply{
+            hint = "Сума (напр. 25.50)";
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL;
 
+        }
+        val etDescription = EditText(this).apply {
+            hint = "Описание (напр. обяд)";
+            inputType = InputType.TYPE_CLASS_TEXT;
+        }
+        val spinnerCategory = Spinner(this);
+        val spinnerAdapter = ArrayAdapter<String>(
+            this,
+            android.R.layout.simple_spinner_item,
+            mutableListOf()
+        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+        spinnerCategory.adapter = spinnerAdapter;
+        var categoriesList: List<Category> = emptyList();
+        viewModel.getCategoriesByType(isIncome).asLiveData()
+            .observe(this){categories ->
+                categoriesList = categories
+                spinnerAdapter.clear()
+                spinnerAdapter.addAll(categories.map { it.name })
+                spinnerAdapter.notifyDataSetChanged()
+            }
         container.addView(etAmount);
         container.addView(etDescription);
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setView(container)
-            .setPositiveButton("Запази") { _, _ ->
-                val amount = etAmount.text.toString().toDoubleOrNull()
-                val description = etDescription.text.toString().trim()
+        container.addView(spinnerCategory);
 
-                if (amount != null && amount > 0.0) {
+        AlertDialog.Builder(this).setTitle(title)
+            .setView(container)
+            .setPositiveButton("Запази") {_, _ ->
+                val amount = etAmount.text.toString().toDoubleOrNull();
+                val description = etDescription.text.toString().trim();
+                val selectedCategoryId = categoriesList.getOrNull(spinnerCategory.selectedItemPosition)?.id ?: 1;
+                if(amount != null && amount > 0.0){
                     val newTransaction = Transaction(
                         amount = amount,
                         type = type,
-                        categoryId = 1,
+                        categoryId = selectedCategoryId,
                         description = description,
                         dateTimestamp = System.currentTimeMillis()
                     )
-                    viewModel.insertTransaction(newTransaction)
+                    viewModel.insertTransaction(newTransaction);
                 }
             }
             .setNegativeButton("Отказ", null)
-            .show()
+            .show();
+
     }
+
     private fun showEditTransactionDialog(transaction: Transaction){
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL;

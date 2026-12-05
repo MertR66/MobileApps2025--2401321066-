@@ -23,30 +23,29 @@ abstract class MidasDatabase : RoomDatabase(){
         private var INSTANCE: MidasDatabase? = null
         fun getDatabase(context: Context): MidasDatabase{
             return INSTANCE ?: synchronized(this){
+                val appContext = context.applicationContext
                 val instance = Room.databaseBuilder(
                     context.applicationContext, MidasDatabase::class.java,"midas_database"
-                ).addCallback(MidasDatabaseCallback()).build()
+                ).addCallback(MidasDatabaseCallback(appContext)).build()
                 INSTANCE = instance
                 instance
             }
         }
     }
 
-    private class MidasDatabaseCallback : RoomDatabase.Callback(){
+    private class MidasDatabaseCallback(private val context: Context) : RoomDatabase.Callback(){
         override fun onCreate(db: SupportSQLiteDatabase) {
             super.onCreate(db)
-            INSTANCE?.let { database ->
-                CoroutineScope(Dispatchers.IO).launch {
-                    val dao = database.midasDao()
-                    dao.insertCategory(Category(name = "Храна", isIncome = false, colorHex = "#FF5722"))
-                    dao.insertCategory(Category(name = "Транспорт", isIncome = false, colorHex = "#2196F3"))
-                    dao.insertCategory(Category(name = "Сметки", isIncome = false, colorHex = "#F44336"))
-                    dao.insertCategory(Category(name = "Забавление", isIncome = false, colorHex = "#9C27B0"))
+            CoroutineScope(Dispatchers.IO).launch {
+                val dao = getDatabase(context).midasDao()
+                dao.insertCategory(Category(name = "Храна", isIncome = false, colorHex = "#FF5722"))
+                dao.insertCategory(Category(name = "Транспорт", isIncome = false, colorHex = "#2196F3"))
+                dao.insertCategory(Category(name = "Сметки", isIncome = false, colorHex = "#F44336"))
+                dao.insertCategory(Category(name = "Забавление", isIncome = false, colorHex = "#9C27B0"))
 
-                    dao.insertCategory(Category(name = "Заплата", isIncome = true, colorHex = "#4CAF50"))
-                    dao.insertCategory(Category(name = "Подарък", isIncome = true, colorHex = "#8BC34A"))
+                dao.insertCategory(Category(name = "Заплата", isIncome = true, colorHex = "#4CAF50"))
+                dao.insertCategory(Category(name = "Подарък", isIncome = true, colorHex = "#8BC34A"))
 
-                }
             }
         }
     }
