@@ -3,10 +3,13 @@ package com.example.midas
 import android.app.Activity
 import android.os.Bundle
 import android.text.InputType
+import android.view.View;
 import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Spinner
+import android.widget.TextView;
+import android.widget.Button
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
@@ -17,10 +20,12 @@ import androidx.lifecycle.asLiveData
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.midas.data.model.Transaction
 import com.example.midas.data.model.TransactionType
+import com.example.midas.data.model.Goal;
 import com.example.midas.databinding.ActivityMainBinding
 import com.example.midas.ui.MidasViewModel
 import com.example.midas.ui.TransactionAdapter
 import java.util.Locale
+import com.google.android.material.tabs.TabLayout;
 import com.example.midas.data.model.Category;
 
 
@@ -44,42 +49,71 @@ class MainActivity : AppCompatActivity() {
             insets
         }
         setupRecycleView();
+        setupTabs();
         setupObservers();
         setupButtons();
     }
-    private fun setupRecycleView(){
-        adapter = TransactionAdapter({transaction ->  showEditTransactionDialog(transaction)}
-        , onItemLongClick = {transaction -> showDeleteConfirmationDialog(transaction)});
+
+    private fun setupRecycleView() {
+        adapter = TransactionAdapter(
+            { transaction -> showEditTransactionDialog(transaction) },
+            onItemLongClick = { transaction -> showDeleteConfirmationDialog(transaction) });
         binding.rvTransactions.layoutManager = LinearLayoutManager(this);
         binding.rvTransactions.adapter = adapter
     }
 
-    private fun setupObservers(){
-        viewModel.allTransaction.observe(this) {transactions -> adapter.submitList(transactions)
-        val balance = transactions.sumOf { tx -> when(tx.type){
-            TransactionType.INCOME -> tx.amount;
-            TransactionType.EXPENSE -> -tx.amount
+    private fun setupTabs() {
+        binding.tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab?) {
+                when (tab?.position) {
+                    0 -> {
+                        binding.tabTransactionsContainer.visibility = View.VISIBLE
+                        binding.tabGoalsContainer.visibility = View.GONE
+                    }
+                    1 -> {
+                        binding.tabTransactionsContainer.visibility = View.GONE
+                        binding.tabGoalsContainer.visibility = View.VISIBLE
+                    }
+                }
             }
-        }
-            binding.tvBalanceAmount.text = String.format(Locale.getDefault(),"%.2f EUR.", balance)
-        }
+
+            override fun onTabUnselected(tab: TabLayout.Tab?) = Unit
+            override fun onTabReselected(tab: TabLayout.Tab?) = Unit
+        })
     }
-    private fun setupButtons(){
+
+    private fun setupObservers() {
+        viewModel.allTransaction.observe(this) { transactions ->
+            adapter.submitList(transactions)
+            val balance = transactions.sumOf { tx ->
+                when (tx.type) {
+                    TransactionType.INCOME -> tx.amount;
+                    TransactionType.EXPENSE -> -tx.amount
+                }
+            }
+            binding.tvBalanceAmount.text = String.format(Locale.getDefault(), "%.2f EUR.", balance)
+        }
+        viewModel.allGoals.observe(this) { goals -> renderGoals(goals); }
+    }
+
+    private fun setupButtons() {
         binding.btnAddIncome.setOnClickListener { showAddTransactionDialog(TransactionType.INCOME) }
 
 
         binding.btnAddExpense.setOnClickListener { showAddTransactionDialog(TransactionType.EXPENSE) }
+
+        binding.btnAddGoal.setOnClickListener { showAddGoalDialog() }
     }
 
 
     private fun showAddTransactionDialog(type: TransactionType) {
         val isIncome = type == TransactionType.INCOME;
-        val title = if(isIncome) "Нов приход" else "Нов разход"
+        val title = if (isIncome) "Нов приход" else "Нов разход"
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL;
             setPadding(48, 24, 48, 8)
         }
-        val etAmount = EditText(this).apply{
+        val etAmount = EditText(this).apply {
             hint = "Сума (напр. 25.50)";
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL;
 
@@ -97,7 +131,7 @@ class MainActivity : AppCompatActivity() {
         spinnerCategory.adapter = spinnerAdapter;
         var categoriesList: List<Category> = emptyList();
         viewModel.getCategoriesByType(isIncome).asLiveData()
-            .observe(this){categories ->
+            .observe(this) { categories ->
                 categoriesList = categories
                 spinnerAdapter.clear()
                 spinnerAdapter.addAll(categories.map { it.name })
@@ -109,11 +143,12 @@ class MainActivity : AppCompatActivity() {
 
         AlertDialog.Builder(this).setTitle(title)
             .setView(container)
-            .setPositiveButton("Запази") {_, _ ->
+            .setPositiveButton("Запази") { _, _ ->
                 val amount = etAmount.text.toString().toDoubleOrNull();
                 val description = etDescription.text.toString().trim();
-                val selectedCategoryId = categoriesList.getOrNull(spinnerCategory.selectedItemPosition)?.id ?: 1;
-                if(amount != null && amount > 0.0){
+                val selectedCategoryId =
+                    categoriesList.getOrNull(spinnerCategory.selectedItemPosition)?.id ?: 1;
+                if (amount != null && amount > 0.0) {
                     val newTransaction = Transaction(
                         amount = amount,
                         type = type,
@@ -129,12 +164,12 @@ class MainActivity : AppCompatActivity() {
 
     }
 
-    private fun showEditTransactionDialog(transaction: Transaction){
+    private fun showEditTransactionDialog(transaction: Transaction) {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL;
-            setPadding(48,24,48,8);
+            setPadding(48, 24, 48, 8);
         }
-        val etAmount = EditText(this).apply{
+        val etAmount = EditText(this).apply {
             hint = "Сума";
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL;
             setText(transaction.amount.toString());
@@ -149,25 +184,129 @@ class MainActivity : AppCompatActivity() {
         container.addView(etDescription);
 
         AlertDialog.Builder(this).setTitle("Редакция на транзакция")
-            .setView(container).setPositiveButton("Обнови") {_, _ ->
+            .setView(container).setPositiveButton("Обнови") { _, _ ->
                 val newAmount = etAmount.text.toString().toDoubleOrNull();
                 val newDescription = etDescription.text.toString().trim();
-                if(newAmount != null && newAmount > 0.0){
+                if (newAmount != null && newAmount > 0.0) {
                     val updated = transaction.copy(amount = newAmount, description = newDescription)
                     viewModel.updateTransaction(updated);
                 }
             }
-            .setNegativeButton("Отказ",null).show();
+            .setNegativeButton("Отказ", null).show();
 
     }
 
-    private fun showDeleteConfirmationDialog(transaction: Transaction){
+    private fun showDeleteConfirmationDialog(transaction: Transaction) {
         AlertDialog.Builder(this).setTitle("Изтриване")
             .setMessage("Сигурни ли сте, че искате да изтриете тази транзакция?")
-            .setPositiveButton("Изтрий") {_, _ -> viewModel.deleteTransaction(transaction)
+            .setPositiveButton("Изтрий") { _, _ ->
+                viewModel.deleteTransaction(transaction)
             }
-            .setNegativeButton("Отказ,",null)
+            .setNegativeButton("Отказ", null)
             .show();
 
+    }
+
+    private fun renderGoals(goals: List<Goal>) {
+        binding.goalsListContainer.removeAllViews();
+        if (goals.isEmpty()) {
+            val tvEmpty = TextView(this).apply {
+                text = "Няма добавени спестовни цели.";
+                setPadding(0, 12, 0, 12)
+            }
+            binding.goalsListContainer.addView(tvEmpty);
+            return;
+        }
+
+        goals.forEach { goal ->
+            val currentFormatted = String.format(Locale.getDefault(), "%.2f", goal.currentAmount)
+            val targetFormatted = String.format(Locale.getDefault(), "%.2f EUR.", goal.targetAmount)
+            val status = if (goal.isCompleted) " [Изпълнена]" else ""
+
+            val goalButton = Button(this).apply {
+                text = "${goal.title}: $currentFormatted / $targetFormatted$status"
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                isAllCaps = false
+                setPadding(32, 28, 32, 28)
+                val params = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = 16
+                }
+                layoutParams = params
+                setOnClickListener { showContributeGoalDialog(goal) }
+            }
+            binding.goalsListContainer.addView(goalButton)
+        }
+
+    }
+
+    private fun showAddGoalDialog() {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        val etTitle = EditText(this).apply {
+            hint = "Име на цел (напр. Нов лаптоп)"
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        val etTarget = EditText(this).apply {
+            hint = "Целева сума (напр. 1200.00)"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        }
+        container.addView(etTitle)
+        container.addView(etTarget)
+
+        AlertDialog.Builder(this)
+            .setTitle("Нова цел")
+            .setView(container)
+            .setPositiveButton("Запази") { _, _ ->
+                val title = etTitle.text.toString().trim()
+                val target = etTarget.text.toString().toDoubleOrNull()
+                if (title.isNotEmpty() && target != null && target > 0.0) {
+                    viewModel.insertGoal(
+                        Goal(
+                            title = title,
+                            targetAmount = target,
+                            currentAmount = 0.0,
+                            isCompleted = false
+                        )
+                    )
+                }
+            }
+            .setNegativeButton("Отказ", null)
+            .show()
+    }
+    private fun showContributeGoalDialog(goal: Goal) {
+        val etAdd = EditText(this).apply {
+            hint = "Добави сума към целта"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setPadding(48, 24, 48, 8)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(goal.title)
+            .setMessage(
+                "Текущо: ${String.format(Locale.getDefault(), "%.2f", goal.currentAmount)} / ${
+                    String.format(Locale.getDefault(), "%.2f EUR.", goal.targetAmount)
+                }"
+            )
+            .setView(etAdd)
+            .setPositiveButton("Добави") { _, _ ->
+                val added = etAdd.text.toString().toDoubleOrNull()
+                if (added != null && added > 0.0) {
+                    val updatedAmount = goal.currentAmount + added
+                    val completed = updatedAmount >= goal.targetAmount
+                    viewModel.updateGoal(
+                        goal.copy(
+                            currentAmount = updatedAmount,
+                            isCompleted = completed
+                        )
+                    )
+                }
+            }
+            .setNegativeButton("Отказ", null)
+            .show()
     }
 }

@@ -25,6 +25,8 @@ interface MidasDao {
     suspend fun insertCategory(category: Category)
     @Query("SELECT * FROM categories WHERE isIncome = :isIncome")
     fun getCategoryByType(isIncome: Boolean): Flow<List<Category>>
+    @Query("SELECT * FROM categories")
+    fun getAllCategories(): Flow<List<Category>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGoal(goal: Goal)

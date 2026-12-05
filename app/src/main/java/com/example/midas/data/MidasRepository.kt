@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.Flow
 class MidasRepository(private val midasDao: MidasDao) {
     val allTransactions: Flow<List<Transaction>> = midasDao.getAllTransactions();
     val allGoals: Flow<List<Goal>> = midasDao.getAllGoals();
+
+    val allCategories: Flow<List<Category>> = midasDao.getAllCategories();
     fun getCategoriesByType(isIncome: Boolean):Flow<List<Category>>{
         return midasDao.getCategoryByType(isIncome);
     }
@@ -26,6 +28,8 @@ class MidasRepository(private val midasDao: MidasDao) {
     suspend fun insertCategory(category: Category){
         midasDao.insertCategory(category);
     }
+
+
 
     suspend fun insertGoal(goal: Goal){
         midasDao.insertGoal(goal);
