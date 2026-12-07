@@ -1,4 +1,4 @@
-package com.example.midas.ui
+﻿package com.example.midas.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
