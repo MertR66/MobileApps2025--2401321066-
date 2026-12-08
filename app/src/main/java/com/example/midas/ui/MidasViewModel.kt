@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.asLiveData
 import androidx.lifecycle.viewModelScope
+import com.example.midas.data.FinanceLogic
 import com.example.midas.data.MidasRepository
 import com.example.midas.data.local.MidasDatabase
 import com.example.midas.data.model.Category
@@ -71,18 +72,10 @@ class MidasViewModel(application: Application): AndroidViewModel(application) {
 
     fun depositToGoal(goal: Goal, amount: Double) =
         viewModelScope.launch(Dispatchers.IO) {
-            val newAmount = goal.currentAmount + amount;
-            val completed =
-                !goal.isAccumulative && goal.targetAmount > 0.0 && newAmount >= goal.targetAmount;
-            repository.updateGoal(
-                goal.copy(
-                    currentAmount = newAmount,
-                    isCompleted = completed
-                )
-            );
+            val updatedGoal = FinanceLogic.applyGoalDeposit(goal, amount) ?: return@launch
+            repository.updateGoal(updatedGoal)
 
-
-            val savingsCategoryId = getSavingsCategoryId(isIncome = false);
+            val savingsCategoryId = getSavingsCategoryId(isIncome = false)
             repository.insertTransaction(
                 Transaction(
                     amount = amount,
@@ -91,28 +84,15 @@ class MidasViewModel(application: Application): AndroidViewModel(application) {
                     description = "Заделяне за: ${goal.title}",
                     dateTimestamp = System.currentTimeMillis()
                 )
-            );
+            )
         }
 
     fun withdrawFromGoal(goal: Goal, amount: Double) =
         viewModelScope.launch(Dispatchers.IO) {
+            val (updatedGoal, safeAmount) = FinanceLogic.applyGoalWithdrawal(goal, amount) ?: return@launch
+            repository.updateGoal(updatedGoal)
 
-            val safeAmount = amount.coerceAtMost(goal.currentAmount)
-            if (safeAmount <= 0.0) return@launch
-
-
-            val newAmount = goal.currentAmount - safeAmount;
-            val completed =
-                !goal.isAccumulative && goal.targetAmount > 0.0 && newAmount >= goal.targetAmount;
-            repository.updateGoal(
-                goal.copy(
-                    currentAmount = newAmount,
-                    isCompleted = completed
-                )
-            );
-
-
-            val savingsCategoryId = getSavingsCategoryId(isIncome = true);
+            val savingsCategoryId = getSavingsCategoryId(isIncome = true)
             repository.insertTransaction(
                 Transaction(
                     amount = safeAmount,
@@ -121,7 +101,7 @@ class MidasViewModel(application: Application): AndroidViewModel(application) {
                     description = "Теглене от: ${goal.title}",
                     dateTimestamp = System.currentTimeMillis()
                 )
-            );
+            )
         }
 
 }

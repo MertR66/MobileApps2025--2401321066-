@@ -1,26 +1,39 @@
 package com.example.midas
 
+import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
+import android.os.LocaleList
 import android.text.InputType
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.widget.ArrayAdapter
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.AppCompatEditText
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.asLiveData
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.example.midas.data.FinanceLogic
+import com.example.midas.data.TransactionFilter
 import com.example.midas.data.model.Category
 import com.example.midas.data.model.Goal
 import com.example.midas.data.model.Transaction
@@ -30,6 +43,9 @@ import com.example.midas.ui.MidasViewModel
 import com.example.midas.ui.StatisticsFragment
 import com.example.midas.ui.TransactionAdapter
 import com.google.android.material.tabs.TabLayout
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -38,10 +54,40 @@ class MainActivity : AppCompatActivity() {
     private val viewModel: MidasViewModel by viewModels()
     private lateinit var adapter: TransactionAdapter
 
-    private enum class TransactionFilter { ALL, INCOME, EXPENSE }
-
     private var currentFilter = TransactionFilter.ALL
     private var latestTransactions: List<Transaction> = emptyList()
+    private var latestCategories: List<Category> = emptyList()
+
+    private var pendingPhotoCallback: ((String?) -> Unit)? = null
+    private var pendingCameraFilePath: String? = null
+
+    private val pickImageLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        val callback = pendingPhotoCallback
+        pendingPhotoCallback = null
+        if (uri == null) {
+            callback?.invoke(null)
+            return@registerForActivityResult
+        }
+        val savedPath = copyUriToReceiptsDir(uri)
+        callback?.invoke(savedPath)
+    }
+
+    private val takePictureLauncher = registerForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success ->
+        val callback = pendingPhotoCallback
+        val filePath = pendingCameraFilePath
+        pendingPhotoCallback = null
+        pendingCameraFilePath = null
+        if (success && filePath != null) {
+            callback?.invoke(filePath)
+        } else {
+            filePath?.let { runCatching { File(it).delete() } }
+            callback?.invoke(null)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -141,16 +187,12 @@ class MainActivity : AppCompatActivity() {
             latestTransactions = transactions
             applyTransactionFilter()
 
-            val balance = transactions.sumOf { tx ->
-                when (tx.type) {
-                    TransactionType.INCOME -> tx.amount
-                    TransactionType.EXPENSE -> -tx.amount
-                }
-            }
+            val balance = FinanceLogic.calculateBalance(transactions)
             binding.tvBalanceAmount.text = String.format(Locale.getDefault(), "%.2f EUR.", balance)
         }
         viewModel.allGoals.observe(this) { goals -> renderGoals(goals) }
         viewModel.allCategories.observe(this) { categories ->
+            latestCategories = categories
             adapter.submitCategories(categories)
             renderCategories(categories)
         }
@@ -161,6 +203,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnAddExpense.setOnClickListener { showAddTransactionDialog(TransactionType.EXPENSE) }
         binding.btnAddGoal.setOnClickListener { showAddGoalDialog() }
         binding.btnAddCategory.setOnClickListener { showAddCategoryDialog() }
+        binding.btnExportCsv.setOnClickListener { exportTransactionsToCsv() }
         binding.btnFilterAll.setOnClickListener {
             currentFilter = TransactionFilter.ALL
             applyTransactionFilter()
@@ -173,6 +216,98 @@ class MainActivity : AppCompatActivity() {
             currentFilter = TransactionFilter.EXPENSE
             applyTransactionFilter()
         }
+    }
+
+    private fun createBulgarianTextInput(hintText: String, initialText: String = ""): AppCompatEditText {
+        return AppCompatEditText(this).apply {
+            hint = hintText
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                InputType.TYPE_TEXT_VARIATION_NORMAL
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            imeHintLocales = LocaleList.forLanguageTags("bg-BG")
+            if (initialText.isNotEmpty()) {
+                setText(initialText)
+            }
+        }
+    }
+
+    private fun createReceiptImageFile(): File {
+        val receiptsDir = File(filesDir, "receipts").apply { mkdirs() }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+        return File(receiptsDir, "receipt_$stamp.jpg")
+    }
+
+    private fun copyUriToReceiptsDir(uri: Uri): String? {
+        return runCatching {
+            val destFile = createReceiptImageFile()
+            contentResolver.openInputStream(uri)?.use { input ->
+                destFile.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return null
+            destFile.absolutePath
+        }.getOrNull()
+    }
+
+    private fun showPhotoSourceDialog(onPhotoReady: (String?) -> Unit) {
+        val options = arrayOf("Направи снимка", "Избери от галерия")
+        AlertDialog.Builder(this)
+            .setTitle("Снимка към транзакция")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        val file = createReceiptImageFile()
+                        pendingCameraFilePath = file.absolutePath
+                        pendingPhotoCallback = onPhotoReady
+                        val photoUri = FileProvider.getUriForFile(
+                            this,
+                            "${applicationContext.packageName}.fileprovider",
+                            file
+                        )
+                        takePictureLauncher.launch(photoUri)
+                    }
+                    1 -> {
+                        pendingPhotoCallback = onPhotoReady
+                        pickImageLauncher.launch("image/*")
+                    }
+                }
+            }
+            .setNegativeButton("Отказ", null)
+            .show()
+    }
+
+    private fun exportTransactionsToCsv() {
+        if (latestTransactions.isEmpty()) {
+            Toast.makeText(this, "Няма транзакции за експорт.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+        val csvContent = FinanceLogic.buildTransactionsCsv(
+            transactions = latestTransactions,
+            categories = latestCategories,
+            formatTimestamp = { timestamp -> dateFormat.format(Date(timestamp)) }
+        )
+
+        val exportDir = File(cacheDir, "exports").apply { mkdirs() }
+        val fileStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val csvFile = File(exportDir, "midas_transactions_$fileStamp.csv")
+        csvFile.writeText("\uFEFF$csvContent", Charsets.UTF_8)
+
+        val uri = FileProvider.getUriForFile(
+            this,
+            "${applicationContext.packageName}.fileprovider",
+            csvFile
+        )
+
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/csv"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
+        startActivity(Intent.createChooser(shareIntent, "Експортирай CSV"))
     }
 
     private fun renderCategories(categories: List<Category>) {
@@ -215,10 +350,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(48, 24, 48, 8)
         }
 
-        val etName = EditText(this).apply {
-            hint = "Име на категория (напр. Спорт)"
-            inputType = InputType.TYPE_CLASS_TEXT
-        }
+        val etName = createBulgarianTextInput("Име на категория (напр. Спорт)")
 
         val rgType = RadioGroup(this).apply {
             orientation = RadioGroup.HORIZONTAL
@@ -288,10 +420,7 @@ class MainActivity : AppCompatActivity() {
             hint = "Сума (напр. 25.50)"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         }
-        val etDescription = EditText(this).apply {
-            hint = "Описание (напр. обяд)"
-            inputType = InputType.TYPE_CLASS_TEXT
-        }
+        val etDescription = createBulgarianTextInput("Описание (напр. обяд)")
         val spinnerCategory = Spinner(this)
         val spinnerAdapter = ArrayAdapter<String>(
             this,
@@ -307,9 +436,29 @@ class MainActivity : AppCompatActivity() {
                 spinnerAdapter.addAll(categories.map { it.name })
                 spinnerAdapter.notifyDataSetChanged()
             }
+
+        var selectedPhotoPath: String? = null
+        val tvPhotoStatus = TextView(this).apply {
+            text = "Снимка: няма"
+            setPadding(0, 12, 0, 4)
+        }
+        val btnAttachPhoto = Button(this).apply {
+            text = "Добави снимка"
+            setOnClickListener {
+                showPhotoSourceDialog { path ->
+                    if (path != null) {
+                        selectedPhotoPath = path
+                        tvPhotoStatus.text = "Снимка: прикачена"
+                    }
+                }
+            }
+        }
+
         container.addView(etAmount)
         container.addView(etDescription)
         container.addView(spinnerCategory)
+        container.addView(btnAttachPhoto)
+        container.addView(tvPhotoStatus)
 
         AlertDialog.Builder(this).setTitle(title)
             .setView(container)
@@ -324,7 +473,8 @@ class MainActivity : AppCompatActivity() {
                         type = type,
                         categoryId = selectedCategoryId,
                         description = description,
-                        dateTimestamp = System.currentTimeMillis()
+                        dateTimestamp = System.currentTimeMillis(),
+                        receiptImagePath = selectedPhotoPath
                     )
                     viewModel.insertTransaction(newTransaction)
                 }
@@ -334,11 +484,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyTransactionFilter() {
-        val filtered = when (currentFilter) {
-            TransactionFilter.ALL -> latestTransactions
-            TransactionFilter.INCOME -> latestTransactions.filter { it.type == TransactionType.INCOME }
-            TransactionFilter.EXPENSE -> latestTransactions.filter { it.type == TransactionType.EXPENSE }
-        }
+        val filtered = FinanceLogic.filterTransactions(latestTransactions, currentFilter)
         adapter.submitList(filtered)
     }
 
@@ -353,11 +499,7 @@ class MainActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             setText(transaction.amount.toString())
         }
-        val etDescription = EditText(this).apply {
-            hint = "Описание"
-            inputType = InputType.TYPE_CLASS_TEXT
-            setText(transaction.description)
-        }
+        val etDescription = createBulgarianTextInput("Описание", transaction.description)
         val spinnerCategory = Spinner(this)
         val spinnerAdapter = ArrayAdapter<String>(
             this,
@@ -379,9 +521,46 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+        var currentPhotoPath: String? = transaction.receiptImagePath
+        val ivPreview = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                320
+            ).apply { topMargin = 12 }
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+        }
+
+        fun refreshPhotoPreview() {
+            val path = currentPhotoPath
+            if (path != null && File(path).exists()) {
+                ivPreview.setImageBitmap(BitmapFactory.decodeFile(path))
+                ivPreview.visibility = View.VISIBLE
+            } else {
+                ivPreview.setImageDrawable(null)
+                ivPreview.visibility = View.GONE
+            }
+        }
+        refreshPhotoPreview()
+
+        val btnChangePhoto = Button(this).apply {
+            text = if (currentPhotoPath != null) "Смени снимката" else "Добави снимка"
+            setOnClickListener {
+                showPhotoSourceDialog { newPath ->
+                    if (newPath != null) {
+                        currentPhotoPath = newPath
+                        text = "Смени снимката"
+                        refreshPhotoPreview()
+                    }
+                }
+            }
+        }
+
         container.addView(etAmount)
         container.addView(etDescription)
         container.addView(spinnerCategory)
+        container.addView(btnChangePhoto)
+        container.addView(ivPreview)
 
         AlertDialog.Builder(this).setTitle("Редакция на транзакция")
             .setView(container).setPositiveButton("Обнови") { _, _ ->
@@ -394,6 +573,7 @@ class MainActivity : AppCompatActivity() {
                         amount = newAmount,
                         description = newDescription,
                         categoryId = selectedCategoryId,
+                        receiptImagePath = currentPhotoPath,
                         updatedAt = System.currentTimeMillis()
                     )
                     viewModel.updateTransaction(updated)
@@ -427,11 +607,7 @@ class MainActivity : AppCompatActivity() {
             val currentFormatted = String.format(Locale.getDefault(), "%.2f", goal.currentAmount)
             val targetFormatted = String.format(Locale.getDefault(), "%.2f EUR.", goal.targetAmount)
             val hasTarget = goal.targetAmount > 0.0
-            val percent = if (hasTarget) {
-                ((goal.currentAmount / goal.targetAmount) * 100.0).toInt().coerceIn(0, 100)
-            } else {
-                0
-            }
+            val percent = FinanceLogic.calculateGoalProgressPercent(goal)
 
             val badge = when {
                 goal.isAccumulative -> " [Фонд]"
@@ -499,10 +675,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 24, 48, 8)
         }
-        val etTitle = EditText(this).apply {
-            hint = "Име на цел (напр. Нов лаптоп)"
-            inputType = InputType.TYPE_CLASS_TEXT
-        }
+        val etTitle = createBulgarianTextInput("Име на цел (напр. Нов лаптоп)")
         val cbAccumulative = CheckBox(this).apply {
             text = "Натрупващ фонд(без задължителна крайна цел)"
         }
@@ -529,7 +702,7 @@ class MainActivity : AppCompatActivity() {
                 val isAccumulative = cbAccumulative.isChecked
                 val target = etTarget.text.toString().toDoubleOrNull() ?: 0.0
 
-                val isValid = title.isNotEmpty() && (isAccumulative || target > 0.0)
+                val isValid = FinanceLogic.isValidNewGoal(title, target, isAccumulative)
                 if (isValid) {
                     viewModel.insertGoal(
                         Goal(
@@ -589,7 +762,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Запази") { _, _ ->
                 val newTarget = etNewTarget.text.toString().toDoubleOrNull()
                 if (newTarget != null && newTarget >= 0.0) {
-                    val completed = !goal.isAccumulative && newTarget > 0.0 && goal.currentAmount >= newTarget
+                    val completed = FinanceLogic.isGoalCompleted(goal, goal.currentAmount, newTarget)
                     viewModel.updateGoal(goal.copy(targetAmount = newTarget, isCompleted = completed))
                 }
             }

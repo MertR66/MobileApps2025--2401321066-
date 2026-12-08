@@ -257,9 +257,8 @@
         android:id="@+id/moreSectionContainer"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:gravity="center"
         android:orientation="vertical"
-        android:padding="24dp"
+        android:padding="16dp"
         android:visibility="gone"
         app:layout_constraintBottom_toTopOf="@id/bottomNav"
         app:layout_constraintEnd_toEndOf="parent"
@@ -267,12 +266,27 @@
         app:layout_constraintTop_toTopOf="parent">
 
         <TextView
-            android:id="@+id/tvMorePlaceholder"
-            android:layout_width="wrap_content"
+            android:id="@+id/tvMoreHeader"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Допълнителни функции (ще добавим в следващите етапи)"
-            android:textAlignment="center"
-            android:textAppearance="?attr/textAppearanceTitleMedium" />
+            android:text="Експорт и инструменти"
+            android:textAppearance="?attr/textAppearanceTitleLarge"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvExportInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Експортирай всички записани транзакции във формат CSV за преглед в таблица или архив."
+            android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+        <Button
+            android:id="@+id/btnExportCsv"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Експортирай транзакции (CSV)" />
     </LinearLayout>
 
     <com.google.android.material.bottomnavigation.BottomNavigationView
