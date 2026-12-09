@@ -12,6 +12,7 @@ import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.containsString
 import org.junit.Rule
 import org.junit.Test
@@ -25,6 +26,8 @@ class MainActivityEspressoTest {
 
     @Test
     fun mainFlow_addTransactionAndNavigateSections() {
+        val uniqueDesc = "Тест приход ${System.currentTimeMillis()}"
+
         onView(withId(R.id.tvBalanceAmount)).check(matches(isDisplayed()))
         onView(withId(R.id.btnAddIncome)).check(matches(isDisplayed()))
 
@@ -36,13 +39,13 @@ class MainActivityEspressoTest {
 
         onView(withHint("Описание (напр. обяд)"))
             .inRoot(isDialog())
-            .perform(replaceText("Тест приход"), closeSoftKeyboard())
+            .perform(replaceText(uniqueDesc), closeSoftKeyboard())
 
         onView(withText("Запази"))
             .inRoot(isDialog())
             .perform(click())
 
-        onView(withText(containsString("Тест приход")))
+        onView(allOf(withId(R.id.tvDescription), withText(containsString(uniqueDesc))))
             .check(matches(isDisplayed()))
 
         onView(withId(R.id.nav_stats)).perform(click())
