@@ -521,6 +521,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+
         var currentPhotoPath: String? = transaction.receiptImagePath
         val ivPreview = ImageView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -560,6 +561,7 @@ class MainActivity : AppCompatActivity() {
         container.addView(etDescription)
         container.addView(spinnerCategory)
         container.addView(btnChangePhoto)
+
         container.addView(ivPreview)
 
         AlertDialog.Builder(this).setTitle("Редакция на транзакция")
@@ -601,6 +603,7 @@ class MainActivity : AppCompatActivity() {
             }
             binding.goalsListContainer.addView(tvEmpty)
             return
+
         }
 
         goals.forEach { goal ->
@@ -609,11 +612,13 @@ class MainActivity : AppCompatActivity() {
             val hasTarget = goal.targetAmount > 0.0
             val percent = FinanceLogic.calculateGoalProgressPercent(goal)
 
+
             val badge = when {
                 goal.isAccumulative -> " [Фонд]"
                 goal.isCompleted -> " [Изпълнена]"
                 else -> ""
             }
+
 
             val infoText = if (hasTarget) {
                 "${goal.title}: $currentFormatted / $targetFormatted ($percent%)$badge"
@@ -636,7 +641,7 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { showGoalTransferDialog(goal) }
                 setOnLongClickListener {
                     showGoalOptionsDialog(goal)
-                    true
+                    true;
                 }
             }
 
